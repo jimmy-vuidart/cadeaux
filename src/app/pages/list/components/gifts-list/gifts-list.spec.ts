@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormControl } from '@angular/forms';
 import { GiftsListComponent, UNCATEGORIZED_SECTION_ID } from './gifts-list';
 import type { Gift } from '@shared/models/gift';
 import type { GiftGroup } from '@shared/models/gift-group';
@@ -202,5 +203,28 @@ describe('GiftsListComponent', () => {
     const icons = (fixture.nativeElement as HTMLElement).querySelectorAll('.material-symbols-outlined');
     expect(icons.length).toBeGreaterThan(0);
     icons.forEach((icon) => expect(icon.getAttribute('translate')).toBe('no'));
+  });
+
+  it('should display optional description under gift title when present and expose edit textarea', () => {
+    fixture.componentRef.setInput('gifts', [
+      { id: 'g-desc', list: 'l-1', title: 'Tasse', description: 'Couleur vert sapin', bought: false },
+      { id: 'g-plain', list: 'l-1', title: 'Livre', description: null, bought: false },
+    ]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Couleur vert sapin');
+
+    // Passage en édition en ligne avec contrôle de description
+    fixture.componentRef.setInput('isOwner', true);
+    fixture.componentRef.setInput('editingId', 'g-desc');
+    fixture.componentRef.setInput('editTitleControl', new FormControl('Tasse', { nonNullable: true }));
+    fixture.componentRef.setInput('editDescriptionControl', new FormControl<string | null>('Couleur vert sapin'));
+    fixture.componentRef.setInput('editUrlControl', new FormControl<string | null>(''));
+    fixture.detectChanges();
+
+    const editDesc = el.querySelector('#edit-description-g-desc') as HTMLTextAreaElement;
+    expect(editDesc).toBeTruthy();
+    expect(editDesc.value).toBe('Couleur vert sapin');
   });
 });

@@ -223,4 +223,21 @@ describe('ListService', () => {
 
     expect(result).toEqual([]);
   });
+
+  it('should persist trimmed description when adding or updating a gift', async () => {
+    collectionsMap['gifts'].create.mockResolvedValueOnce({ id: 'gift-1' });
+    await service.addGift('list-1', 'Pull', 'exemple.com/pull', 'grp-1', '  Taille M, bleu  ');
+    expect(collectionsMap['gifts'].create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        list: 'list-1',
+        group: 'grp-1',
+        title: 'Pull',
+        description: 'Taille M, bleu',
+        url: 'https://exemple.com/pull',
+      }),
+    );
+
+    await service.updateGift('list-1', 'gift-1', { description: '   ' });
+    expect(collectionsMap['gifts'].update).toHaveBeenCalledWith('gift-1', { description: null });
+  });
 });

@@ -14,6 +14,7 @@
         [editingId]="editingGiftId()"
         [deletingId]="deletingGiftId()"
         [editTitleControl]="editTitle"
+        [editDescriptionControl]="editDescription"
         [editUrlControl]="editUrl"
         [editGroupControl]="editGroup"
         [editSubmitting]="editSubmitting()"
@@ -50,6 +51,7 @@
     @if (isCurrentUserOwner() && showAddForm()) {
       <app-add-gift-form
         [titleControl]="giftTitle"
+        [descriptionControl]="giftDescription"
         [urlControl]="giftUrl"
         [groupControl]="giftGroup"
         [groups]="groups()"

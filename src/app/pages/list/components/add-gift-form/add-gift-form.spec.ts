@@ -47,4 +47,13 @@ describe('AddGiftFormComponent', () => {
     const labels = Array.from(select.options).map((o) => o.textContent?.trim());
     expect(labels).toEqual(['Aucune catégorie', 'Jeux de société', 'Lecture']);
   });
+
+  it('should render optional description textarea when descriptionControl is provided', () => {
+    const descriptionControl = new FormControl<string | null>('');
+    fixture.componentRef.setInput('descriptionControl', descriptionControl);
+    fixture.detectChanges();
+
+    const textarea = fixture.nativeElement.querySelector('#gift-description') as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+  });
 });

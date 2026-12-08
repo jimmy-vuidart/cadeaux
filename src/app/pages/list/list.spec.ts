@@ -100,9 +100,17 @@ describe('ListPage', () => {
 
   it('should use canonical PocketBase list id (not URL slug) when adding a gift or group', async () => {
     component.giftTitle.setValue('Sky Team');
+    component.giftDescription.setValue('Édition française');
     component.giftGroup.setValue('grp-1');
     await component.addGift();
-    expect(mockListService.addGift).toHaveBeenCalledWith('pb-list-id-15', 'Sky Team', undefined, 'grp-1');
+    expect(mockListService.addGift).toHaveBeenCalledWith(
+      'pb-list-id-15',
+      'Sky Team',
+      undefined,
+      'grp-1',
+      'Édition française',
+    );
+    expect(component.giftDescription.value).toBe('');
 
     component.groupName.setValue('Cuisine');
     await component.addGroup();
@@ -131,5 +139,26 @@ describe('ListPage', () => {
     await component.onReorderGroupMove({ fromIndex: 1, toIndex: 0 });
     expect(mockListService.reorderGifts).not.toHaveBeenCalled();
     expect(mockListService.reorderGroups).not.toHaveBeenCalled();
+  });
+
+  it('should pre-fill and update gift description during inline edit', async () => {
+    component.startEditGift({
+      id: 'g-1',
+      list: 'pb-list-id-15',
+      group: 'grp-1',
+      title: 'Zelda',
+      description: 'Version Switch',
+      bought: false,
+    });
+    expect(component.editDescription.value).toBe('Version Switch');
+
+    component.editDescription.setValue('  Version Switch OLED  ');
+    await component.submitEdit();
+    expect(mockListService.updateGift).toHaveBeenCalledWith('pb-list-id-15', 'g-1', {
+      title: 'Zelda',
+      description: 'Version Switch OLED',
+      url: null,
+      group: 'grp-1',
+    });
   });
 });

@@ -23,11 +23,11 @@ The gift list page is organized into clear sections, each managed by a focused s
 - Header: shows the list title and the Share button.
 - Gifts list: shows all gifts, with a toggle for the fill mode and a checkbox per gift in fill mode. A drag handle at the start of each gift allows reordering the list by drag & drop (disabled while in fill mode or when editing a gift).
   - Reordering provides clear visual feedback: the dragged row becomes semi‑transparent and the potential drop target row is highlighted.
-- Each gift has an Edit action (when not in fill mode) to change the title and optional URL. The edition form opens inline just under the concerned gift item.
+- Each gift has an Edit action (when not in fill mode) to change the title, optional description, and optional URL. The edition form opens inline just under the concerned gift item.
 - Each gift has Edit and Delete actions (when not in fill mode). Deleting asks for confirmation: the usual actions are temporarily replaced with two clear buttons — a green check to confirm deletion and a red cross to cancel — to avoid accidental removals.
   - The Edit action is displayed as a small pen icon button to keep the interface clean and familiar.
   - All action buttons for a gift (edit, delete, confirm, cancel) share the same compact form factor for visual consistency: a small round button of equal size with a clear, familiar icon inside. Icons remain legible in both light and dark themes and each button has an accessible label for screen readers.
-- Add gift form: inputs to add a new gift (title and optional URL) with validation and error message.
+- Add gift form: inputs to add a new gift (title, optional description, and optional URL) with validation and error message.
 - Share toast: transient confirmation message for share/copy actions.
 
 ## Visual identity and tone
@@ -50,12 +50,19 @@ The gift list page is organized into clear sections, each managed by a focused s
 - When no URL is provided, the title is shown as plain text.
  - Convenience: if the user types a URL without a protocol (e.g., `amazon.com/item`), the app automatically saves it with `https://` so the link works correctly.
 
+## Gifts description (optional)
+
+- When adding or editing a gift, the user can optionally provide a short description message (up to 500 characters) to add details (e.g. size, color, edition).
+- When a gift has a description, it is displayed just below the gift title in the list.
+- When no description is provided, nothing extra is rendered under the title.
+
 ## Edit a gift
 
 - From the gifts list, an Edit button appears on each item when the list is not in fill mode.
 - Clicking Edit opens a small edition form inline below the selected gift. The form mirrors the add form fields and validation.
 - Editing lets the user change:
   - Title (required, max 200 chars)
+  - Description (optional, max 500 chars). Leaving the description empty removes it from the gift.
   - URL (optional). Leaving the URL empty removes it from the gift.
 - Actions: Save and Cancel. Save applies changes immediately; Cancel closes the form without changes.
 
