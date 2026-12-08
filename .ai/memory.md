@@ -102,3 +102,5 @@
 - 2026-12-08 : CADEAUX-1 — description optionnelle sous chaque cadeau :
   - PocketBase : migration `pb_migrations/1729000007_add_gift_description.js` (champ `TextField` optionnel `description`, max 500, avec rollback `down`) et exposition dans `pb_hooks/routes.pb.js`.
   - Frontend : `Gift.description`, `ListService` (chargement initial, `addGift`, `updateGift`, événements SSE), `AddGiftFormComponent`, `GiftsListComponent` (affichage discret sous le titre + textarea en édition inline) et `ListPage`.
+- 2026-12-08 : CADEAUX-2 — alignement des GitHub Actions au pattern Kama-Foundry :
+  - Remplacement de `.github/workflows/deploy.yml` (`name: Deploy`, non détecté par `isReleaseWorkflow` dans Kama-Foundry) par `.github/workflows/ci.yml` (`CI`, PR + push `main`, `checks` + `images` sans publication) et `.github/workflows/release.yml` (`Release`, `workflow_dispatch` avec `release_type` `hotfix|minor|major`, jobs `plan` -> `verify` -> `images` -> `finalize` + mise à jour GitOps `noctali.cd`).
