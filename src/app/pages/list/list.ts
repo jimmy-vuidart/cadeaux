@@ -91,6 +91,9 @@ export class ListPage {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(200)],
   });
+  readonly giftDescription = new FormControl<string | null>('', {
+    validators: [Validators.maxLength(500)],
+  });
   readonly giftUrl = new FormControl<string | null>('', {
     validators: [Validators.maxLength(500)],
   });
@@ -124,6 +127,9 @@ export class ListPage {
   readonly editTitle = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(200)],
+  });
+  readonly editDescription = new FormControl<string | null>('', {
+    validators: [Validators.maxLength(500)],
   });
   readonly editUrl = new FormControl<string | null>('', {
     validators: [Validators.maxLength(500)],
@@ -220,6 +226,7 @@ export class ListPage {
       this.showAddGroupForm.set(false);
       setTimeout(() => this.addGiftFormRef()?.focusTitle(), 0);
     } else {
+      this.giftDescription.reset('');
       this.giftGroup.reset(null);
       this.addError.set(null);
     }
@@ -258,10 +265,13 @@ export class ListPage {
     try {
       const rawUrl = (this.giftUrl.value ?? '').trim();
       const url = rawUrl.length > 0 ? rawUrl : undefined;
+      const rawDescription = (this.giftDescription.value ?? '').trim();
+      const description = rawDescription.length > 0 ? rawDescription : undefined;
       const selectedGroupId = this.giftGroup.value || null;
-      await this.lists.addGift(listId, this.giftTitle.value.trim(), url, selectedGroupId);
+      await this.lists.addGift(listId, this.giftTitle.value.trim(), url, selectedGroupId, description);
       this.giftsListRef()?.expandGroup(selectedGroupId);
       this.giftTitle.reset('');
+      this.giftDescription.reset('');
       this.giftUrl.reset('');
     } catch (e) {
       console.error(e);
@@ -362,6 +372,7 @@ export class ListPage {
     this.editError.set(null);
     this.editSubmitting.set(false);
     this.editTitle.reset(gift.title ?? '');
+    this.editDescription.reset(gift.description ?? '');
     this.editUrl.reset(gift.url ?? '');
     this.editGroup.reset(gift.group ?? null);
   }
@@ -371,6 +382,7 @@ export class ListPage {
     this.editSubmitting.set(false);
     this.editError.set(null);
     this.editTitle.reset('');
+    this.editDescription.reset('');
     this.editUrl.reset('');
     this.editGroup.reset(null);
   }
@@ -388,9 +400,15 @@ export class ListPage {
     this.updating.set(set);
     try {
       const title = this.editTitle.value.trim();
+      const rawDescription = (this.editDescription.value ?? '').trim();
       const rawUrl = (this.editUrl.value ?? '').trim();
       const group = this.editGroup.value || null;
-      await this.lists.updateGift(listId, giftId, { title, url: rawUrl || null, group });
+      await this.lists.updateGift(listId, giftId, {
+        title,
+        description: rawDescription || null,
+        url: rawUrl || null,
+        group,
+      });
       if (group) {
         this.giftsListRef()?.expandGroup(group);
       }

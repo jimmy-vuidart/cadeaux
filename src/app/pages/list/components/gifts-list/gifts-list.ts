@@ -44,6 +44,7 @@ export class GiftsListComponent {
   editingId = input<string | null>(null);
   deletingId = input<string | null>(null);
   editTitleControl = input<FormControl<string> | null>(null);
+  editDescriptionControl = input<FormControl<string | null> | null>(null);
   editUrlControl = input<FormControl<string | null> | null>(null);
   editGroupControl = input<FormControl<string | null> | null>(null);
   editSubmitting = input(false);

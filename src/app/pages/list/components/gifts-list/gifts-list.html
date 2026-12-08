@@ -244,6 +244,14 @@
             placeholder="Titre du cadeau" [attr.aria-invalid]="editTitleInvalid() ? 'true' : null"
             [disabled]="editSubmitting() || isUpdating()(g.id!)" />
         </div>
+        @if (editDescriptionControl()) {
+          <div>
+            <label [for]="'edit-description-' + g.id" class="block text-xs font-bold text-gold-400 mb-1">Description (optionnel)</label>
+            <textarea [id]="'edit-description-' + g.id" rows="2" class="input-base py-1 resize-y"
+              [formControl]="editDescriptionControl()!" placeholder="Précisions (taille, couleur, édition…)"
+              maxlength="500" [disabled]="editSubmitting() || isUpdating()(g.id!)"></textarea>
+          </div>
+        }
         <div>
           <label [for]="'edit-url-' + g.id" class="block text-xs font-bold text-gold-400 mb-1">Lien (optionnel)</label>
           <input [id]="'edit-url-' + g.id" type="url" class="input-base py-1" [formControl]="editUrlControl()!"
@@ -304,6 +312,9 @@
               </a>
             } @else {
               <p class="whitespace-normal break-words sm:truncate font-bold text-base text-white">{{ g.title }}</p>
+            }
+            @if (g.description) {
+              <p class="mt-0.5 text-xs sm:text-sm text-slate-300/85 whitespace-pre-line break-words">{{ g.description }}</p>
             }
             @if (fillMode() && !isOwner() && g.bought) {
               <p class="text-[0.65rem] font-bold text-green-400 flex items-center gap-1 mt-0.5 uppercase tracking-wide">
