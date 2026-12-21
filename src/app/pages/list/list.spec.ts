@@ -12,7 +12,7 @@ import type { GiftGroup } from '@shared/models/gift-group';
 /**
  * Tests unitaires de la page ListPage et de ses fonctions de tri.
  * Vérifie notamment le tri par position PocketBase, l'usage de l'identifiant canonique lors des mutations
- * (même lorsque l'URL contient un slug) et la réorganisation par catégorie.
+ * (même lorsque l'URL contient un slug), la réorganisation par catégorie et le déplacement entre catégories.
  */
 describe('ListPage', () => {
   let fixture: ComponentFixture<ListPage>;
@@ -116,19 +116,37 @@ describe('ListPage', () => {
     expect(component.showAddGroupForm()).toBe(false);
   });
 
-  it('should reorder only gifts belonging to the target group and show error toast on failure', async () => {
-    await component.onReorderMove({ groupId: 'grp-1', fromIndex: 1, toIndex: 0 });
-    expect(mockListService.reorderGifts).toHaveBeenCalledWith('pb-list-id-15', ['g-2', 'g-1']);
+  it('should reorder a gift within its category and show error toast on failure', async () => {
+    await component.onGiftMove({ giftId: 'g-2', groupId: 'grp-1', toIndex: 0 });
+    expect(mockListService.reorderGifts).toHaveBeenCalledWith('pb-list-id-15', ['g-2', 'g-1'], 'grp-1');
 
     mockListService.reorderGifts.mockRejectedValueOnce(new Error('403'));
-    await component.onReorderMove({ groupId: 'grp-1', fromIndex: 0, toIndex: 1 });
+    await component.onGiftMove({ giftId: 'g-1', groupId: 'grp-1', toIndex: 1 });
     expect(mockToastService.error).toHaveBeenCalled();
+  });
+
+  it('should insert a gift moved to another category at the dropped index', async () => {
+    await component.onGiftMove({ giftId: 'g-1', groupId: 'grp-2', toIndex: 1 });
+    expect(mockListService.reorderGifts).toHaveBeenCalledWith('pb-list-id-15', ['g-3', 'g-1'], 'grp-2');
+
+    await component.onGiftMove({ giftId: 'g-3', groupId: null, toIndex: 0 });
+    expect(mockListService.reorderGifts).toHaveBeenLastCalledWith('pb-list-id-15', ['g-3'], null);
+  });
+
+  it('should ignore a gift move outside the target category bounds', async () => {
+    await component.onGiftMove({ giftId: 'g-1', groupId: 'grp-2', toIndex: 2 });
+    expect(mockListService.reorderGifts).not.toHaveBeenCalled();
+  });
+
+  it('should reorder categories at the dropped index', async () => {
+    await component.onGroupMove({ groupId: 'grp-2', toIndex: 0 });
+    expect(mockListService.reorderGroups).toHaveBeenCalledWith('pb-list-id-15', ['grp-2', 'grp-1']);
   });
 
   it('should ignore reorder requests when current user is not the owner', async () => {
     mockAuthService.user.set(null);
-    await component.onReorderMove({ groupId: 'grp-1', fromIndex: 1, toIndex: 0 });
-    await component.onReorderGroupMove({ fromIndex: 1, toIndex: 0 });
+    await component.onGiftMove({ giftId: 'g-2', groupId: 'grp-1', toIndex: 0 });
+    await component.onGroupMove({ groupId: 'grp-2', toIndex: 0 });
     expect(mockListService.reorderGifts).not.toHaveBeenCalled();
     expect(mockListService.reorderGroups).not.toHaveBeenCalled();
   });

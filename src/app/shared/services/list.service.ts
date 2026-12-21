@@ -17,6 +17,46 @@ export interface ListSnapshot {
   gifts: Gift[];
 }
 
+/**
+ * Position (et éventuellement catégorie) d'un cadeau ou d'une catégorie dans l'ordre de la liste.
+ */
+interface Placement {
+  id: string;
+  position?: number;
+  group?: string | null;
+}
+
+type PlacementKind = 'gifts' | 'groups';
+
+/**
+ * Applique des placements localement à une liste suivie et retourne ceux qui permettent de revenir en arrière.
+ */
+type LocalPlacer = (kind: PlacementKind, placements: Placement[]) => Placement[];
+
+/**
+ * Remplace la position (et la catégorie si fournie) des éléments ciblés par les placements.
+ */
+function applyPlacements<T extends { id: string }>(items: T[], placements: Placement[]): T[] {
+  const byId = new Map(placements.map((p) => [p.id, p]));
+  return items.map((item) => {
+    const placement = byId.get(item.id);
+    return placement ? { ...item, ...placement } : item;
+  });
+}
+
+/**
+ * Relève les placements actuels des éléments ciblés, pour pouvoir les restaurer.
+ */
+function currentPlacements<T extends Placement>(items: T[], placements: Placement[]): Placement[] {
+  return placements.flatMap((p) => {
+    const item = items.find((i) => i.id === p.id);
+    if (!item) return [];
+    return 'group' in p
+      ? [{ id: item.id, position: item.position, group: item.group ?? null }]
+      : [{ id: item.id, position: item.position }];
+  });
+}
+
 interface ListDetailResponse {
   list: GiftList;
   groups?: GiftGroup[];
@@ -33,6 +73,9 @@ export class ListService {
   private readonly pbService = inject(PocketBaseService);
   private readonly auth = inject(AuthService);
   private readonly userService = inject(UserService);
+
+  // Listes actuellement suivies, pour afficher un réordonnancement avant la confirmation du serveur
+  private readonly localPlacers = new Map<string, LocalPlacer>();
 
   private get pb() {
     return this.pbService.client;
@@ -76,6 +119,20 @@ export class ListService {
         });
       };
 
+      // Les événements temps réel qui suivent portent les mêmes valeurs : l'affichage ne saute pas.
+      const placeLocally: LocalPlacer = (kind, placements) => {
+        let previous: Placement[];
+        if (kind === 'gifts') {
+          previous = currentPlacements(currentGifts, placements);
+          currentGifts = applyPlacements(currentGifts, placements);
+        } else {
+          previous = currentPlacements(currentGroups, placements);
+          currentGroups = applyPlacements(currentGroups, placements);
+        }
+        emit();
+        return previous;
+      };
+
       this.pb
         .send<ListDetailResponse>(`/api/custom/lists/${encodeURIComponent(slugOrId)}`, {
           method: 'GET',
@@ -94,6 +151,7 @@ export class ListService {
           emit();
 
           if (!currentListId) return;
+          this.localPlacers.set(currentListId, placeLocally);
 
           const [giftsUnsub, groupsUnsub] = await Promise.all([
             this.pb.collection('gifts').subscribe('*', async (e) => {
@@ -153,6 +211,9 @@ export class ListService {
 
       return () => {
         isUnsubscribed = true;
+        if (this.localPlacers.get(currentListId) === placeLocally) {
+          this.localPlacers.delete(currentListId);
+        }
         if (unsubGifts) {
           Promise.resolve(unsubGifts()).catch(() => {});
         } else {
@@ -276,13 +337,16 @@ export class ListService {
   }
 
   /**
-   * Réordonne atomiquement les catégories d'une liste.
+   * Réordonne atomiquement les catégories d'une liste (affiché immédiatement, annulé en cas d'échec).
    */
   async reorderGroups(listId: string, orderedIds: string[]): Promise<void> {
-    await this.pb.send(`/api/custom/lists/${listId}/reorder-groups`, {
-      method: 'POST',
-      body: { orderedIds },
-    });
+    await this.sendPlacements(
+      listId,
+      'groups',
+      orderedIds.map((id, position) => ({ id, position })),
+      `/api/custom/lists/${listId}/reorder-groups`,
+      { orderedIds },
+    );
   }
 
   /**
@@ -346,13 +410,37 @@ export class ListService {
   }
 
   /**
-   * Réordonne atomiquement les cadeaux d'une liste ou d'une catégorie.
+   * Range atomiquement les cadeaux donnés, dans cet ordre, dans une catégorie (null : sans catégorie).
+   * Le nouvel ordre est affiché immédiatement et annulé en cas d'échec.
    */
-  async reorderGifts(listId: string, orderedIds: string[]): Promise<void> {
-    await this.pb.send(`/api/custom/lists/${listId}/reorder`, {
-      method: 'POST',
-      body: { orderedIds },
-    });
+  async reorderGifts(listId: string, orderedIds: string[], groupId: string | null): Promise<void> {
+    await this.sendPlacements(
+      listId,
+      'gifts',
+      orderedIds.map((id, position) => ({ id, position, group: groupId })),
+      `/api/custom/lists/${listId}/reorder`,
+      { orderedIds, groupId },
+    );
+  }
+
+  /**
+   * Applique localement des placements, les envoie au serveur et les annule si l'envoi échoue.
+   */
+  private async sendPlacements(
+    listId: string,
+    kind: PlacementKind,
+    placements: Placement[],
+    path: string,
+    body: Record<string, unknown>,
+  ): Promise<void> {
+    const placeLocally = this.localPlacers.get(listId);
+    const previous = placeLocally?.(kind, placements) ?? [];
+    try {
+      await this.pb.send(path, { method: 'POST', body });
+    } catch (e) {
+      placeLocally?.(kind, previous);
+      throw e;
+    }
   }
 
   private mapGroupRecord(record: any): GiftGroup {

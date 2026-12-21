@@ -229,7 +229,22 @@ routerAdd('POST', '/api/custom/lists/{id}/reorder', (e) => {
     throw new BadRequestError('orderedIds doit être un tableau');
   }
 
-  // Mise à jour de chaque position sous transaction SQLite
+  // groupId facultatif : lorsqu'il est fourni (identifiant ou null pour « Sans catégorie »),
+  // les cadeaux ordonnés sont aussi rangés dans cette catégorie (déplacement entre catégories).
+  const assignGroup = data.groupId !== undefined;
+  const groupId = data.groupId || null;
+  if (groupId) {
+    try {
+      const group = $app.findRecordById('gift_groups', groupId);
+      if (group.get('list') !== listRecord.id) {
+        throw new Error('Catégorie d\'une autre liste');
+      }
+    } catch (err) {
+      throw new BadRequestError('Catégorie invalide pour cette liste');
+    }
+  }
+
+  // Mise à jour de chaque position (et éventuellement de la catégorie) sous transaction SQLite
   $app.runInTransaction((txApp) => {
     for (let i = 0; i < orderedIds.length; i++) {
       const gId = orderedIds[i];
@@ -237,6 +252,9 @@ routerAdd('POST', '/api/custom/lists/{id}/reorder', (e) => {
         const gift = txApp.findRecordById('gifts', gId);
         if (gift.get('list') === listRecord.id) {
           gift.set('position', i);
+          if (assignGroup) {
+            gift.set('group', groupId);
+          }
           txApp.save(gift);
         }
       } catch (err) {

@@ -1,5 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  Injector,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { CdkDrag, CdkDragHandle, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import type { Gift } from '@shared/models/gift';
 import type { GiftGroup } from '@shared/models/gift-group';
@@ -22,17 +33,44 @@ export interface GiftSection {
 }
 
 /**
+ * Demande de placement d'un cadeau à un index d'une catégorie (null : sans catégorie ou liste plate).
+ */
+export interface GiftMove {
+  giftId: string;
+  groupId: string | null;
+  toIndex: number;
+}
+
+/**
+ * Demande de placement d'une catégorie à un index de la liste des catégories.
+ */
+export interface GroupMove {
+  groupId: string;
+  toIndex: number;
+}
+
+/**
  * Composant d'affichage et d'interaction avec la liste des cadeaux et leurs catégories pliables.
  * Gère le mode plat (sans catégorie) ou accordéon par catégorie, l'édition en ligne,
- * la suppression, la réorganisation réservée au propriétaire et le mode remplissage pour les visiteurs.
+ * la suppression, la réorganisation par glisser-déposer (ou au clavier) réservée au propriétaire et le mode remplissage pour les visiteurs.
  */
 @Component({
   selector: 'app-gifts-list',
   templateUrl: './gifts-list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, ReactiveFormsModule, FormsModule, ChristmasButtonComponent],
+  imports: [
+    NgTemplateOutlet,
+    ReactiveFormsModule,
+    FormsModule,
+    ChristmasButtonComponent,
+    CdkDropList,
+    CdkDrag,
+    CdkDragHandle,
+  ],
 })
 export class GiftsListComponent {
+  private readonly injector = inject(Injector);
+
   gifts = input.required<Gift[]>();
   groups = input<GiftGroup[]>([]);
   isOwner = input(false);
@@ -70,7 +108,7 @@ export class GiftsListComponent {
   startDelete = output<Gift>();
   cancelDelete = output<void>();
   confirmDelete = output<void>();
-  reorderMove = output<{ groupId: string | null; fromIndex: number; toIndex: number }>();
+  giftMove = output<GiftMove>();
 
   // Événements catégories
   quickAddInGroup = output<string>();
@@ -80,7 +118,7 @@ export class GiftsListComponent {
   startDeleteGroup = output<GiftGroup>();
   cancelDeleteGroup = output<void>();
   confirmDeleteGroup = output<void>();
-  reorderGroupMove = output<{ fromIndex: number; toIndex: number }>();
+  groupMove = output<GroupMove>();
 
   // État de pliage purement en mémoire (non persisté)
   readonly collapsedIds = signal<ReadonlySet<string>>(new Set());
@@ -146,6 +184,22 @@ export class GiftsListComponent {
     return result;
   });
 
+  // Les poignées ne sont proposées qu'au propriétaire, hors mode remplissage et hors édition
+  readonly canReorderGifts = computed(
+    () => this.isOwner() && !this.fillMode() && !this.editingId() && this.gifts().length > 1,
+  );
+  readonly canReorderGroups = computed(
+    () => this.isOwner() && !this.fillMode() && !this.editingGroupId() && this.groups().length > 1,
+  );
+
+  // Toutes les listes de cadeaux affichées sont reliées : un cadeau peut changer de catégorie
+  readonly giftDropListIds = computed(() =>
+    this.sections().map((sec) => this.giftDropListId(sec.group?.id ?? null)),
+  );
+
+  // « Sans catégorie » reste toujours la dernière carte
+  readonly keepUncategorizedLast = (index: number): boolean => index < this.groups().length;
+
   readonly allCollapsed = computed(() => {
     const secs = this.sections();
     if (secs.length === 0) return false;
@@ -193,24 +247,43 @@ export class GiftsListComponent {
     return user?.displayName || user?.email || userId || "quelqu'un";
   }
 
-  moveUp(groupId: string | null, index: number): void {
-    if (!this.isOwner() || this.fillMode() || this.editingId() || index <= 0) return;
-    this.reorderMove.emit({ groupId, fromIndex: index, toIndex: index - 1 });
+  giftDropListId(groupId: string | null): string {
+    return `gift-drop-${groupId ?? UNCATEGORIZED_SECTION_ID}`;
   }
 
-  moveDown(groupId: string | null, index: number, total: number): void {
-    if (!this.isOwner() || this.fillMode() || this.editingId() || index >= total - 1) return;
-    this.reorderMove.emit({ groupId, fromIndex: index, toIndex: index + 1 });
+  onGiftDrop(event: CdkDragDrop<string | null, string | null, Gift>): void {
+    if (event.previousContainer === event.container && event.previousIndex === event.currentIndex) return;
+    this.giftMove.emit({
+      giftId: event.item.data.id,
+      groupId: event.container.data,
+      toIndex: event.currentIndex,
+    });
   }
 
-  moveGroupUp(index: number): void {
-    if (!this.isOwner() || this.fillMode() || this.editingGroupId() || index <= 0) return;
-    this.reorderGroupMove.emit({ fromIndex: index, toIndex: index - 1 });
+  onGroupDrop(event: CdkDragDrop<unknown, unknown, GiftGroup>): void {
+    if (event.previousIndex === event.currentIndex) return;
+    this.groupMove.emit({ groupId: event.item.data.id, toIndex: event.currentIndex });
   }
 
-  moveGroupDown(index: number): void {
-    if (!this.isOwner() || this.fillMode() || this.editingGroupId()) return;
-    if (index >= this.groups().length - 1) return;
-    this.reorderGroupMove.emit({ fromIndex: index, toIndex: index + 1 });
+  /**
+   * Déplacement au clavier depuis la poignée (flèches haut et bas), dans la même catégorie.
+   */
+  nudgeGift(event: Event, gift: Gift, groupId: string | null, toIndex: number, total: number): void {
+    event.preventDefault();
+    if (!this.canReorderGifts() || toIndex < 0 || toIndex >= total) return;
+    this.giftMove.emit({ giftId: gift.id, groupId, toIndex });
+    this.focusAfterRender(`gift-handle-${gift.id}`);
+  }
+
+  nudgeGroup(event: Event, group: GiftGroup, toIndex: number): void {
+    event.preventDefault();
+    if (!this.canReorderGroups() || toIndex < 0 || toIndex >= this.groups().length) return;
+    this.groupMove.emit({ groupId: group.id, toIndex });
+    this.focusAfterRender(`group-handle-${group.id}`);
+  }
+
+  // La ligne déplacée est réinsérée dans le DOM : on redonne le focus à sa poignée
+  private focusAfterRender(elementId: string): void {
+    afterNextRender(() => document.getElementById(elementId)?.focus(), { injector: this.injector });
   }
 }

@@ -21,8 +21,11 @@ When enabling the "fill" mode, the app MUST ask for confirmation to avoid spoile
 The gift list page is organized into clear sections, each managed by a focused subcomponent (no change in features, only structure):
 
 - Header: shows the list title and the Share button.
-- Gifts list: shows all gifts, with a toggle for the fill mode and a checkbox per gift in fill mode. A drag handle at the start of each gift allows reordering the list by drag & drop (disabled while in fill mode or when editing a gift).
-  - Reordering provides clear visual feedback: the dragged row becomes semi‑transparent and the potential drop target row is highlighted.
+- Gifts list: shows all gifts, with a toggle for the fill mode and a checkbox per gift in fill mode. A drag handle, always visible to the owner at the start of each gift, allows reordering the list by drag & drop with a finger or a mouse (disabled while in fill mode or when editing a gift).
+  - The handle is large enough to be grabbed easily on a phone or tablet; dragging only starts from the handle, so scrolling the page elsewhere works normally. The page scrolls automatically when a gift is dragged near the top or bottom of the screen.
+  - Reordering provides clear visual feedback: the dragged gift follows the finger, its target spot is shown semi‑transparent and the other gifts slide aside.
+  - The new order is shown immediately, without waiting for the server; if saving fails, the previous order comes back and an error message is shown.
+  - With a keyboard, focusing a handle and pressing the up/down arrow keys moves the gift by one place.
 - Each gift has an Edit action (when not in fill mode) to change the title and optional URL. The edition form opens inline just under the concerned gift item.
 - Each gift has Edit and Delete actions (when not in fill mode). Deleting asks for confirmation: the usual actions are temporarily replaced with two clear buttons — a green check to confirm deletion and a red cross to cancel — to avoid accidental removals.
   - The Edit action is displayed as a small pen icon button to keep the interface clean and familiar.
@@ -75,11 +78,12 @@ The gift list page is organized into clear sections, each managed by a focused s
 - Empty categories remain visible to the list owner (so gifts can be added to them) and are hidden from visitors.
 - List owners can:
   - Create a new category from the « Nouvelle catégorie » action.
-  - Rename a category inline, reorder categories with up/down arrows, and delete a category (inline confirmation). Deleting a category never deletes its gifts: they automatically move to « Sans catégorie ».
+  - Rename a category inline, reorder categories by dragging the handle on their header (or with the up/down arrow keys on that handle), and delete a category (inline confirmation). Deleting a category never deletes its gifts: they automatically move to « Sans catégorie ».
   - Assign or change a gift's category when adding or editing a gift.
   - Use a quick `+` shortcut directly on a category header to open the add-gift form pre-selected on that category.
-  - Reorder gifts within their category using up/down arrows.
-- Visitors cannot see owner-only controls (reorder arrows, edit, delete, quick add).
+  - Reorder gifts within their category, or move a gift to another category (including « Sans catégorie ») by dragging it into that category's card at the desired position. A collapsed category must be expanded to receive a gift.
+  - « Sans catégorie » always stays the last card and cannot be moved.
+- Visitors cannot see owner-only controls (drag handles, edit, delete, quick add).
 - When fill mode (« cadeaux achetés ») is enabled by a non-owner visitor, each category header displays a bought progress counter (e.g. `2/3 achetés`) so buyers can see completion even when a category is collapsed. This counter is never shown outside fill mode or to the list owner.
 
 ## User Experience
@@ -87,7 +91,7 @@ The gift list page is organized into clear sections, each managed by a focused s
 ### For List Owners
 - Displays toggle buttons to show/hide the add gift form and the create category form.
 - When the add gift form is visible, users can add a new gift with a title, optional URL, and optional category (when categories exist).
-- Users can edit, delete, and reorder gifts (within their category or in the flat list) as well as manage categories.
+- Users can edit, delete, and reorder gifts (within their category, across categories or in the flat list) as well as manage categories.
 - The fill mode (« cadeaux achetés ») is hidden for the list owner to prevent spoilers.
 
 ### For Non-Owners

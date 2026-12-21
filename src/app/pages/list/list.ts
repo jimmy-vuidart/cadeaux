@@ -10,7 +10,7 @@ import type { Gift } from '@shared/models/gift';
 import type { GiftGroup } from '@shared/models/gift-group';
 import type { UserInfo } from '@shared/models/user-info';
 import { ListHeaderComponent } from './components/list-header/list-header';
-import { GiftsListComponent } from './components/gifts-list/gifts-list';
+import { GiftsListComponent, type GiftMove, type GroupMove } from './components/gifts-list/gifts-list';
 import { AddGiftFormComponent } from './components/add-gift-form/add-gift-form';
 import { AddGroupFormComponent } from './components/add-group-form/add-group-form';
 import { ConfirmModalComponent } from './components/confirm-modal/confirm-modal';
@@ -514,55 +514,52 @@ export class ListPage {
     }
   }
 
-  async onReorderMove(ev: { groupId: string | null; fromIndex: number; toIndex: number }): Promise<void> {
+  /**
+   * Place un cadeau à l'index donné d'une catégorie (null : sans catégorie ou liste plate),
+   * qu'il vienne de la même catégorie ou d'une autre.
+   */
+  async onGiftMove(ev: GiftMove): Promise<void> {
     if (!this.isCurrentUserOwner()) return;
     const listId = this.canonicalListId;
     if (!listId) return;
-
-    const current = this.gifts();
-    if (!current.length) return;
 
     const groups = this.groups();
     const validGroupIds = new Set(groups.map((grp) => grp.id));
 
-    // Extrait uniquement la tranche concernée (liste plate, catégorie donnée ou sans catégorie)
-    const slice =
-      groups.length === 0
-        ? [...current]
-        : current.filter((g) => {
-            const effectiveGroupId = g.group && validGroupIds.has(g.group) ? g.group : null;
-            return effectiveGroupId === ev.groupId;
-          });
+    // Cadeaux de la catégorie cible, sans le cadeau déplacé
+    const ids = this.gifts()
+      .filter((g) => {
+        if (g.id === ev.giftId) return false;
+        if (groups.length === 0) return true;
+        const effectiveGroupId = g.group && validGroupIds.has(g.group) ? g.group : null;
+        return effectiveGroupId === ev.groupId;
+      })
+      .map((g) => g.id);
 
-    if (ev.fromIndex < 0 || ev.fromIndex >= slice.length || ev.toIndex < 0 || ev.toIndex >= slice.length) {
-      return;
-    }
-
-    const [moved] = slice.splice(ev.fromIndex, 1);
-    slice.splice(ev.toIndex, 0, moved);
-    const ids = slice.map((g) => g.id).filter(Boolean);
+    if (ev.toIndex < 0 || ev.toIndex > ids.length) return;
+    ids.splice(ev.toIndex, 0, ev.giftId);
 
     try {
-      await this.lists.reorderGifts(listId, ids);
+      await this.lists.reorderGifts(listId, ids, ev.groupId);
     } catch (e) {
-      console.error('Échec de la réorganisation des cadeaux', e);
-      this.toastService.error('Impossible de réorganiser les cadeaux.');
+      console.error('Échec du déplacement du cadeau', e);
+      this.toastService.error('Impossible de déplacer ce cadeau.');
     }
   }
 
-  async onReorderGroupMove(ev: { fromIndex: number; toIndex: number }): Promise<void> {
+  /**
+   * Place une catégorie à l'index donné.
+   */
+  async onGroupMove(ev: GroupMove): Promise<void> {
     if (!this.isCurrentUserOwner()) return;
     const listId = this.canonicalListId;
     if (!listId) return;
 
-    const arr = [...this.groups()];
-    if (ev.fromIndex < 0 || ev.fromIndex >= arr.length || ev.toIndex < 0 || ev.toIndex >= arr.length) {
-      return;
-    }
-
-    const [moved] = arr.splice(ev.fromIndex, 1);
-    arr.splice(ev.toIndex, 0, moved);
-    const ids = arr.map((grp) => grp.id).filter(Boolean);
+    const ids = this.groups()
+      .map((grp) => grp.id)
+      .filter((id) => id !== ev.groupId);
+    if (ev.toIndex < 0 || ev.toIndex > ids.length) return;
+    ids.splice(ev.toIndex, 0, ev.groupId);
 
     try {
       await this.lists.reorderGroups(listId, ids);
