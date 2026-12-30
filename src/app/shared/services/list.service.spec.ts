@@ -104,11 +104,85 @@ describe('ListService', () => {
   it('should reorder gifts via POST /api/custom/lists/:id/reorder', async () => {
     mockPbService.client.send.mockResolvedValueOnce({ success: true });
 
-    await service.reorderGifts('list-1', ['gift-2', 'gift-1']);
+    await service.reorderGifts('list-1', ['gift-2', 'gift-1'], 'grp-1');
     expect(mockPbService.client.send).toHaveBeenCalledWith('/api/custom/lists/list-1/reorder', {
       method: 'POST',
-      body: { orderedIds: ['gift-2', 'gift-1'] },
+      body: { orderedIds: ['gift-2', 'gift-1'], groupId: 'grp-1' },
     });
+  });
+
+  /**
+   * Démarre le suivi d'une liste de deux catégories et trois cadeaux, et retourne les instantanés émis.
+   */
+  async function watchSampleList(): Promise<{ snapshots: ListSnapshot[]; stop: () => void }> {
+    mockPbService.client.send.mockResolvedValueOnce({
+      list: { id: 'list-1', title: 'Noël', slug: 'noel', owner: 'u1' },
+      groups: [
+        { id: 'grp-1', list: 'list-1', name: 'Jeux', position: 0 },
+        { id: 'grp-2', list: 'list-1', name: 'Lecture', position: 1 },
+      ],
+      gifts: [
+        { id: 'g-1', list: 'list-1', group: 'grp-1', title: 'Catan', position: 0, bought: false },
+        { id: 'g-2', list: 'list-1', group: 'grp-1', title: 'Azul', position: 1, bought: false },
+        { id: 'g-3', list: 'list-1', group: 'grp-2', title: 'Dune', position: 0, bought: false },
+      ],
+    });
+    const snapshots: ListSnapshot[] = [];
+    const sub = service.watchList('noel').subscribe((snap) => snapshots.push(snap));
+    await Promise.resolve();
+    await Promise.resolve();
+    return { snapshots, stop: () => sub.unsubscribe() };
+  }
+
+  it('should show a gift moved to another category before the server confirms', async () => {
+    const { snapshots, stop } = await watchSampleList();
+    let confirm!: () => void;
+    mockPbService.client.send.mockReturnValueOnce(new Promise<void>((resolve) => (confirm = resolve)));
+
+    const pending = service.reorderGifts('list-1', ['g-3', 'g-1'], 'grp-2');
+
+    const latest = snapshots[snapshots.length - 1];
+    expect(latest.gifts.find((g) => g.id === 'g-1')).toMatchObject({ group: 'grp-2', position: 1 });
+    expect(latest.gifts.find((g) => g.id === 'g-3')).toMatchObject({ group: 'grp-2', position: 0 });
+    expect(latest.gifts.find((g) => g.id === 'g-2')).toMatchObject({ group: 'grp-1', position: 1 });
+
+    confirm();
+    await pending;
+    stop();
+  });
+
+  it('should restore the previous order and category when the server rejects a move', async () => {
+    const { snapshots, stop } = await watchSampleList();
+    mockPbService.client.send.mockRejectedValueOnce(new Error('403'));
+
+    await expect(service.reorderGifts('list-1', ['g-3', 'g-1'], 'grp-2')).rejects.toThrow('403');
+
+    const latest = snapshots[snapshots.length - 1];
+    expect(latest.gifts.find((g) => g.id === 'g-1')).toMatchObject({ group: 'grp-1', position: 0 });
+    expect(latest.gifts.find((g) => g.id === 'g-3')).toMatchObject({ group: 'grp-2', position: 0 });
+    stop();
+  });
+
+  it('should show and then restore a category order rejected by the server', async () => {
+    const { snapshots, stop } = await watchSampleList();
+    let reject!: (e: Error) => void;
+    mockPbService.client.send.mockReturnValueOnce(new Promise<void>((_, r) => (reject = r)));
+
+    const pending = service.reorderGroups('list-1', ['grp-2', 'grp-1']);
+    let latest = snapshots[snapshots.length - 1];
+    expect(latest.groups.map((grp) => [grp.id, grp.position])).toEqual([
+      ['grp-1', 1],
+      ['grp-2', 0],
+    ]);
+
+    reject(new Error('500'));
+    await expect(pending).rejects.toThrow('500');
+    latest = snapshots[snapshots.length - 1];
+    expect(latest.groups.map((grp) => [grp.id, grp.position])).toEqual([
+      ['grp-1', 0],
+      ['grp-2', 1],
+    ]);
+    stop();
   });
 
   it('should create, rename, delete and reorder gift groups', async () => {

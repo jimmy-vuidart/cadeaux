@@ -284,3 +284,21 @@ h3,
 @utility animate-fade-in-out {
   animation: fade-in-out 3s ease-out forwards;
 }
+/* Glisser-déposer (Angular CDK) : copie suivant le doigt, emplacement d'arrivée et glissement des voisins */
+.cdk-drag-preview {
+  box-sizing: border-box;
+  list-style: none;
+  border-radius: var(--radius-md);
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+
+.cdk-drag-animating,
+.cdk-drop-list-dragging .cdk-drag:not(.cdk-drag-placeholder) {
+  transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+}
