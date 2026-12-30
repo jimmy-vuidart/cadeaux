@@ -8,6 +8,14 @@
         placeholder="Ex. Lego, livre, etc." [attr.aria-invalid]="titleInvalid() ? 'true' : null" />
     </div>
 
+    @if (descriptionControl()) {
+    <div>
+      <label for="gift-description" class="block text-sm font-bold text-gold-400 mb-1">Description (optionnel)</label>
+      <textarea id="gift-description" rows="2" class="input-base resize-y" [formControl]="descriptionControl()!"
+        placeholder="Précisions (taille, couleur, édition…)" maxlength="500"></textarea>
+    </div>
+    }
+
     <div>
       <label for="gift-url" class="block text-sm font-bold text-gold-400 mb-1">Lien internet (optionnel)</label>
       <input id="gift-url" type="url" class="input-base" [formControl]="urlControl()"

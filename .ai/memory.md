@@ -106,3 +106,10 @@
   - Optimiste : `ListService.localPlacers` (Map listId → fonction de placement de la souscription `watchList`), rollback sur échec. Route `/reorder` + `groupId` facultatif, vérifiée sur binaire 0.40.5 (`/home/orca/orca/projects/cadeaux/bin/pocketbase`, migrate up + serve --publicDir dist pour servir le build) : 7/7 (inter-catégories, null, compat sans groupId, autre liste 400, inexistante 400, 403, 401).
   - Pas de test tactile réel possible ici : navigateur Orca `browser_unavailable`, aucun Chromium sur la machine. Tests : 16 suites / 89 passants, build OK.
   - Constat non corrigé : `.ai/technical-specs.md` [STACK] indique encore Firebase RTDB / Angular 19 (obsolète, c'est PocketBase / Angular 20).
+- 2026-12-08 : CADEAUX-1 — description optionnelle sous chaque cadeau :
+  - PocketBase : migration `pb_migrations/1729000007_add_gift_description.js` (champ `TextField` optionnel `description`, max 500, avec rollback `down`) et exposition dans `pb_hooks/routes.pb.js`.
+  - Frontend : `Gift.description`, `ListService` (chargement initial, `addGift`, `updateGift`, événements SSE), `AddGiftFormComponent`, `GiftsListComponent` (affichage discret sous le titre + textarea en édition inline) et `ListPage`.
+- 2026-12-08 : CADEAUX-2 — alignement des GitHub Actions au pattern Kama-Foundry :
+  - Remplacement de `.github/workflows/deploy.yml` (`name: Deploy`, non détecté par `isReleaseWorkflow` dans Kama-Foundry) par `.github/workflows/ci.yml` (`CI`, PR + push `main`, `checks` + `images` sans publication) et `.github/workflows/release.yml` (`Release`, `workflow_dispatch` avec `release_type` `hotfix|minor|major`, jobs `plan` -> `verify` -> `images` -> `finalize` + mise à jour GitOps `noctali.cd`).
+
+- 2026-12-30 : intégration de main dans la PR #6. Le modèle giftList conserve les directives CDK ainsi que la lecture et la modification des descriptions. Build et 93 tests locaux réussis.

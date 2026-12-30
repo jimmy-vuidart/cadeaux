@@ -143,7 +143,11 @@ export class ListService {
           currentList = res.list ?? null;
           currentListId = res.list?.id ?? '';
           currentGroups = (res.groups || []).map((grp) => this.mapGroupRecord(grp));
-          currentGifts = (res.gifts || []).map((g) => ({ ...g, group: g.group || null }));
+          currentGifts = (res.gifts || []).map((g) => ({
+            ...g,
+            group: g.group || null,
+            description: g.description || null,
+          }));
 
           if (currentList) {
             this.recordListVisitIfNeeded(currentList);
@@ -350,14 +354,22 @@ export class ListService {
   }
 
   /**
-   * Ajoute un cadeau à une liste, éventuellement rattaché à une catégorie.
+   * Ajoute un cadeau à une liste, éventuellement rattaché à une catégorie et accompagné d'une description.
    */
-  async addGift(listId: string, title: string, url?: string, groupId?: string | null): Promise<string> {
+  async addGift(
+    listId: string,
+    title: string,
+    url?: string,
+    groupId?: string | null,
+    description?: string | null,
+  ): Promise<string> {
     const normalizedUrl = (url ?? '').trim() ? this.normalizeUrl((url ?? '').trim()) : undefined;
+    const normalizedDescription = (description ?? '').trim() || null;
     const record = await this.pb.collection('gifts').create<Gift>({
       list: listId,
       group: groupId || null,
       title: title.trim(),
+      description: normalizedDescription,
       url: normalizedUrl || null,
       position: Date.now(),
       bought: false,
@@ -390,15 +402,19 @@ export class ListService {
   }
 
   /**
-   * Met à jour le titre, l'URL ou la catégorie d'un cadeau.
+   * Met à jour le titre, la description, l'URL ou la catégorie d'un cadeau.
    */
   async updateGift(
     _listId: string,
     giftId: string,
-    patch: { title?: string; url?: string | null; group?: string | null },
+    patch: { title?: string; description?: string | null; url?: string | null; group?: string | null },
   ): Promise<void> {
     const payload: Record<string, any> = {};
     if (typeof patch.title === 'string') payload['title'] = patch.title.trim();
+    if (patch.description !== undefined) {
+      const trimmed = (patch.description ?? '').trim();
+      payload['description'] = trimmed || null;
+    }
     if (patch.url !== undefined) {
       const trimmed = (patch.url ?? '').trim();
       payload['url'] = trimmed ? this.normalizeUrl(trimmed) : null;
@@ -464,6 +480,7 @@ export class ListService {
         list: record.list,
         group: record.group || null,
         title: record.title,
+        description: record.description || null,
         url: record.url || null,
         position: record.position ?? 0,
         bought: !!record.bought,
@@ -495,6 +512,7 @@ export class ListService {
         ...currentGifts[index],
         group: record.group || null,
         title: record.title,
+        description: record.description || null,
         url: record.url || null,
         position: record.position ?? 0,
         bought: !!record.bought,

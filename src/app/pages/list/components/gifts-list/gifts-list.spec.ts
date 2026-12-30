@@ -302,4 +302,27 @@ describe('GiftsListComponent', () => {
     expect(icons.length).toBeGreaterThan(0);
     icons.forEach((icon) => expect(icon.getAttribute('translate')).toBe('no'));
   });
+
+  it('should display optional description under gift title when present and expose edit textarea', () => {
+    fixture.componentRef.setInput('gifts', [
+      { id: 'g-desc', list: 'l-1', title: 'Tasse', description: 'Couleur vert sapin', bought: false },
+      { id: 'g-plain', list: 'l-1', title: 'Livre', description: null, bought: false },
+    ]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Couleur vert sapin');
+
+    // Passage en édition en ligne avec contrôle de description
+    fixture.componentRef.setInput('isOwner', true);
+    fixture.componentRef.setInput('editingId', 'g-desc');
+    fixture.componentRef.setInput('editTitleControl', new FormControl('Tasse', { nonNullable: true }));
+    fixture.componentRef.setInput('editDescriptionControl', new FormControl<string | null>('Couleur vert sapin'));
+    fixture.componentRef.setInput('editUrlControl', new FormControl<string | null>(''));
+    fixture.detectChanges();
+
+    const editDesc = el.querySelector('#edit-description-g-desc') as HTMLTextAreaElement;
+    expect(editDesc).toBeTruthy();
+    expect(editDesc.value).toBe('Couleur vert sapin');
+  });
 });

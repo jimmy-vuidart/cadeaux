@@ -1,0 +1,241 @@
+# Workflow de release de l'application Cadeaux, compatible avec Kama-Foundry.
+#
+# Déclenché manuellement (workflow_dispatch) avec choix d'incrément SemVer (hotfix, minor, major).
+#
+#   plan      vérifie le secret GitOps et calcule la nouvelle version depuis package.json
+#   verify    npm ci + tests unitaires + build frontend
+#   images    construit et publie chaque image sur GHCR (frontend et PocketBase en parallèle)
+#   finalize  committe la nouvelle version, pose le tag Git et met à jour les tags d'images dans
+#             le dépôt GitOps noctali.cd : ArgoCD déploie
+
+name: Release
+run-name: Release (${{ inputs.release_type }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: 'Type d’incrément de version'
+        required: true
+        type: choice
+        default: 'hotfix'
+        options:
+          - hotfix
+          - minor
+          - major
+
+permissions:
+  contents: write
+  packages: write
+
+# Deux releases simultanées calculeraient la même version.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - name: Check GitOps token
+        env:
+          GITOPS_TOKEN: ${{ secrets.NOCTALI_CD_TOKEN || secrets.GITOPS_TOKEN || secrets.PAT_TOKEN }}
+        run: |
+          if [ -z "${GITOPS_TOKEN}" ]; then
+            echo "::error::Secret GitOps manquant (NOCTALI_CD_TOKEN) : impossible de mettre à jour noctali.cd."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Compute next version
+        id: plan
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          CURRENT_VERSION=$(node -p "require('./package.json').version")
+          echo "Version actuelle dans package.json : ${CURRENT_VERSION}"
+
+          case "${RELEASE_TYPE}" in
+            major) SEMVER_TYPE="major" ;;
+            minor) SEMVER_TYPE="minor" ;;
+            hotfix) SEMVER_TYPE="patch" ;;
+            *)
+              echo "::error::Type d'incrément non reconnu : ${RELEASE_TYPE}"
+              exit 1
+              ;;
+          esac
+
+          NEW_RAW=$(npm version "${SEMVER_TYPE}" --no-git-tag-version)
+          NEW_TAG="${NEW_RAW#v}"
+          echo "Nouvelle version calculée : ${NEW_TAG}"
+          echo "version=${NEW_TAG}" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Tests et build
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Tests unitaires
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+  images:
+    name: Image ${{ matrix.image }}
+    needs: [plan, verify]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: cadeaux-frontend
+            dockerfile: Dockerfile.frontend
+            ref: ghcr.io/jimmy-vuidart/cadeaux-frontend
+          - image: cadeaux-pocketbase
+            dockerfile: Dockerfile.pocketbase
+            ref: ghcr.io/jimmy-vuidart/cadeaux-pocketbase
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ matrix.ref }}:${{ needs.plan.outputs.version }}
+            ${{ matrix.ref }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  finalize:
+    name: Version et GitOps
+    needs: [plan, images]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      GITOPS_DIR: apps/cadeaux
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Write the new version
+        run: npm version "${VERSION}" --no-git-tag-version
+
+      - name: Commit version bump and push Git tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add package.json package-lock.json
+          git commit -m "chore(release): bump version to ${VERSION}"
+          git tag -a "v${VERSION}" -m "Release v${VERSION}"
+
+          git pull --rebase origin main
+          git push origin HEAD:main --tags
+          echo "Version ${VERSION} committée et tag Git v${VERSION} poussé."
+
+      - name: Checkout GitOps repo (noctali.cd)
+        uses: actions/checkout@v7
+        with:
+          repository: jimmy-vuidart/noctali.cd
+          ref: master
+          token: ${{ secrets.NOCTALI_CD_TOKEN || secrets.GITOPS_TOKEN || secrets.PAT_TOKEN || secrets.GITHUB_TOKEN }}
+          path: gitops
+
+      - name: Update image tags in noctali.cd kustomization.yaml
+        run: |
+          KUSTOMIZE_FILE="gitops/${GITOPS_DIR}/kustomization.yaml"
+          echo "Mise à jour des tags d'images vers ${VERSION} dans ${KUSTOMIZE_FILE}"
+
+          node -e '
+            const fs = require("node:fs");
+            const file = process.argv[1];
+            const tag = process.argv[2];
+            const images = ["ghcr.io/jimmy-vuidart/cadeaux-frontend", "ghcr.io/jimmy-vuidart/cadeaux-pocketbase"];
+            const lines = fs.readFileSync(file, "utf8").split("\n");
+            let changed = 0;
+            for (const image of images) {
+              const nameRe = new RegExp(`name:\\s*${image.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}\\s*$`);
+              for (let i = 0; i < lines.length - 1; i++) {
+                if (nameRe.test(lines[i]) && /newTag:/.test(lines[i + 1])) {
+                  lines[i + 1] = lines[i + 1].replace(/newTag:.*/, `newTag: "${tag}"`);
+                  changed++;
+                }
+              }
+            }
+            if (changed !== images.length) {
+              console.error(`::error::${file} : ${changed}/${images.length} tags mis à jour (structure modifiée ?).`);
+              process.exit(1);
+            }
+            fs.writeFileSync(file, lines.join("\n"));
+          ' "${KUSTOMIZE_FILE}" "${VERSION}"
+
+          git -C gitops diff
+
+      - name: Commit and push changes to noctali.cd
+        run: |
+          cd gitops
+
+          if git diff --quiet "${GITOPS_DIR}"; then
+            echo "Aucune modification détectée dans ${GITOPS_DIR}. Rien à committer."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add "${GITOPS_DIR}"
+          git commit -m "cd(cadeaux): update images to ${VERSION}"
+          git pull --rebase origin master
+          git push origin HEAD:master
+
+          echo "Manifestes mis à jour et poussés sur noctali.cd. ArgoCD va synchroniser la nouvelle version."

@@ -7,6 +7,7 @@ export interface Gift {
   list: string;
   group?: string | null;
   title: string;
+  description?: string | null;
   url?: string | null;
   position?: number;
   order?: number | null;

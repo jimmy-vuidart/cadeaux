@@ -14,6 +14,7 @@ import type { GiftGroup } from '@shared/models/gift-group';
 })
 export class AddGiftFormComponent {
   titleControl = input.required<FormControl<string>>();
+  descriptionControl = input<FormControl<string | null> | null>(null);
   urlControl = input.required<FormControl<string | null>>();
   groupControl = input<FormControl<string | null> | null>(null);
   groups = input<GiftGroup[]>([]);

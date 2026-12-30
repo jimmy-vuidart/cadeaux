@@ -64,6 +64,7 @@ routerAdd('GET', '/api/custom/lists/{slug}', (e) => {
       list: g.get('list'),
       group: g.get('group') || null,
       title: g.get('title'),
+      description: g.get('description') || null,
       url: g.get('url') || null,
       position: g.get('position'),
       bought: g.get('bought'),
